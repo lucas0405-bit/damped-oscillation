@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>阻尼震盪模擬器 | Damped Oscillation Simulator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: "Microsoft JhengHei", "PingFang TC", "Heiti TC", sans-serif;
+            background-color: #f8fafc;
+        }
+        .slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #e2e8f0;
+            outline: none;
+            border-radius: 4px;
+        }
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-5xl mx-auto bg-white rounded-xl shadow-lg p-6">
+        <div class="flex justify-between items-center mb-6">
+            <h1 id="title" class="text-2xl font-bold text-gray-800">阻尼震盪交互式模擬</h1>
+            <button id="langBtn" onclick="toggleLang()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">English</button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 控制面板 -->
+            <div class="space-y-6 bg-gray-50 p-4 rounded-lg">
+                <h2 id="controlLabel" class="text-lg font-semibold border-b pb-2">參數設定</h2>
+                
+                <div>
+                    <label id="label-m" class="block text-sm font-medium text-gray-700">質量 (m): <span id="val-m">1.0</span> kg</label>
+                    <input type="range" id="m" min="0.5" max="10" step="0.1" value="1.0" class="slider mt-2">
+                </div>
+
+                <div>
+                    <label id="label-c" class="block text-sm font-medium text-gray-700">阻尼係數 (c): <span id="val-c">0.5</span> Ns/m</label>
+                    <input type="range" id="c" min="0" max="10" step="0.1" value="0.5" class="slider mt-2">
+                </div>
+
+                <div>
+                    <label id="label-k" class="block text-sm font-medium text-gray-700">彈性係數 (k): <span id="val-k">5.0</span> N/m</label>
+                    <input type="range" id="k" min="1" max="50" step="1" value="5" class="slider mt-2">
+                </div>
+
+                <div>
+                    <label id="label-x0" class="block text-sm font-medium text-gray-700">初始位移 (x₀): <span id="val-x0">10.0</span> m</label>
+                    <input type="range" id="x0" min="-20" max="20" step="1" value="10" class="slider mt-2">
+                </div>
+
+                <div class="mt-4 p-3 bg-blue-50 rounded border border-blue-100 text-sm">
+                    <p id="statusLabel" class="font-bold text-blue-800 underline mb-1">系統狀態：</p>
+                    <p id="dampingStatus" class="text-blue-700">計算中...</p>
+                </div>
+            </div>
+
+            <!-- 圖表顯示 -->
+            <div class="lg:col-span-2">
+                <canvas id="oscillationChart"></canvas>
+                <div class="mt-4 text-xs text-gray-500 italic">
+                    <p id="formulaNote">微分方程: m(d²x/dt²) + c(dx/dt) + kx = 0</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentLang = 'zh';
+        const i18n = {
+            zh: {
+                title: "阻尼震盪交互式模擬",
+                controlLabel: "參數設定",
+                m: "質量",
+                c: "阻尼係數",
+                k: "彈性係數",
+                x0: "初始位移",
+                status: "系統狀態：",
+                under: "欠阻尼 (Underdamped)",
+                critical: "臨界阻尼 (Critically Damped)",
+                over: "過阻尼 (Overdamped)",
+                xaxis: "時間 (t)",
+                yaxis: "位移 (x)"
+            },
+            en: {
+                title: "Damped Oscillation Simulator",
+                controlLabel: "Parameters",
+                m: "Mass",
+                c: "Damping (c)",
+                k: "Spring Const (k)",
+                x0: "Initial x₀",
+                status: "System State:",
+                under: "Underdamped",
+                critical: "Critically Damped",
+                over: "Overdamped",
+                xaxis: "Time (t)",
+                yaxis: "Displacement (x)"
+            }
+        };
+
+        const ctx = document.getElementById('oscillationChart').getContext('2d');
+        let chart;
+
+        function toggleLang() {
+            currentLang = currentLang === 'zh' ? 'en' : 'zh';
+            document.getElementById('langBtn').innerText = currentLang === 'zh' ? 'English' : '繁體中文';
+            updateUI();
+            updateChart();
+        }
+
+        function updateUI() {
+            const lang = i18n[currentLang];
+            document.getElementById('title').innerText = lang.title;
+            document.getElementById('controlLabel').innerText = lang.controlLabel;
+            document.getElementById('statusLabel').innerText = lang.status;
+            document.getElementById('label-m').innerHTML = `${lang.m} (m): <span id="val-m">${document.getElementById('m').value}</span> kg`;
+            document.getElementById('label-c').innerHTML = `${lang.c} (c): <span id="val-c">${document.getElementById('c').value}</span> Ns/m`;
+            document.getElementById('label-k').innerHTML = `${lang.k} (k): <span id="val-k">${document.getElementById('k').value}</span> N/m`;
+            document.getElementById('label-x0').innerHTML = `${lang.x0} (x₀): <span id="val-x0">${document.getElementById('x0').value}</span> m`;
+        }
+
+        function calculateDamping() {
+            const m = parseFloat(document.getElementById('m').value);
+            const c = parseFloat(document.getElementById('c').value);
+            const k = parseFloat(document.getElementById('k').value);
+            const x0 = parseFloat(document.getElementById('x0').value);
+            const v0 = 0; // 簡化設定初始速度為0
+
+            const zeta = c / (2 * Math.sqrt(m * k));
+            const omegaN = Math.sqrt(k / m);
+            
+            let statusText = "";
+            let data = [];
+            const tMax = 20;
+            const steps = 200;
+
+            if (zeta < 1) {
+                statusText = i18n[currentLang].under;
+                const omegaD = omegaN * Math.sqrt(1 - zeta * zeta);
+                for (let i = 0; i <= steps; i++) {
+                    let t = (i / steps) * tMax;
+                    // x(t) = exp(-zeta*wn*t) * (x0*cos(wd*t) + ((v0+zeta*wn*x0)/wd)*sin(wd*t))
+                    let x = Math.exp(-zeta * omegaN * t) * (x0 * Math.cos(omegaD * t) + ((v0 + zeta * omegaN * x0) / omegaD) * Math.sin(omegaD * t));
+                    data.push({x: t, y: x});
+                }
+            } else if (Math.abs(zeta - 1) < 0.001) {
+                statusText = i18n[currentLang].critical;
+                for (let i = 0; i <= steps; i++) {
+                    let t = (i / steps) * tMax;
+                    let x = (x0 + (v0 + omegaN * x0) * t) * Math.exp(-omegaN * t);
+                    data.push({x: t, y: x});
+                }
+            } else {
+                statusText = i18n[currentLang].over;
+                const r1 = -omegaN * (zeta - Math.sqrt(zeta * zeta - 1));
+                const r2 = -omegaN * (zeta + Math.sqrt(zeta * zeta - 1));
+                const C1 = (v0 - r2 * x0) / (r1 - r2);
+                const C2 = x0 - C1;
+                for (let i = 0; i <= steps; i++) {
+                    let t = (i / steps) * tMax;
+                    let x = C1 * Math.exp(r1 * t) + C2 * Math.exp(r2 * t);
+                    data.push({x: t, y: x});
+                }
+            }
+
+            document.getElementById('dampingStatus').innerText = statusText;
+            return data;
+        }
+
+        function updateChart() {
+            updateUI();
+            const newData = calculateDamping();
+            
+            if (chart) {
+                chart.data.datasets[0].data = newData;
+                chart.options.scales.x.title.text = i18n[currentLang].xaxis;
+                chart.options.scales.y.title.text = i18n[currentLang].yaxis;
+                chart.update('none');
+            } else {
+                chart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        datasets: [{
+                            label: 'x(t)',
+                            data: newData,
+                            borderColor: '#3b82f6',
+                            borderWidth: 3,
+                            fill: false,
+                            pointRadius: 0,
+                            tension: 0.2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            x: {
+                                type: 'linear',
+                                title: { display: true, text: i18n[currentLang].xaxis }
+                            },
+                            y: {
+                                title: { display: true, text: i18n[currentLang].yaxis }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false }
+                        }
+                    }
+                });
+            }
+        }
+
+        ['m', 'c', 'k', 'x0'].forEach(id => {
+            document.getElementById(id).addEventListener('input', updateChart);
+        });
+
+        updateChart();
+    </script>
+</body>
+</html>
